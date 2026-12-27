@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copy as .github/workflows/ci.yml; adapt commands, directories and runners to the repo.
-# Give each repo its own weekly minute. Every added PR job belongs in ci-ok. No paths: filter:
-# a skipped workflow leaves the required checks pending.
+# Give each repo its own weekly minute. Keep ci-ok unconditional and unfiltered.
+# For multiple PR jobs or a matrix, use the ci-ok gate from edbfi/edbfi-ci shared_ci/templates/workflows/ci-shell.yml.
 name: CI
 on:
   pull_request:
@@ -23,10 +23,10 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with: { version: latest-known, require-checksums: true }
       - run: uv python install -- "$(cat .python-version)"
-      # The standalone typing policy hook uses 3.15 independently of the app pin.
-      - run: uv python install 3.15
       - id: sync
         run: uv sync --locked
+      # The standalone typing policy hook uses 3.15 independently of the app pin.
+      - run: uv python install 3.15
       - uses: j178/prek-action@ffc18817213fd6a7359ef0c4a8f3bcbc1590bee2 # v3.1.2
         with: { extra-args: "--all-files --hook-stage manual" }
       # Still exercise the build and smoke test if a hook fails.
