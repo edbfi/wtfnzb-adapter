@@ -70,7 +70,13 @@ repos:
         always_run: true
       - id: basedpyright-config-gate
         name: basedpyright config gate
-        entry: uv run --isolated --managed-python --no-project --python 3.15 python tools/check_basedpyright_config.py
+        entry: uv run --isolated --no-project --python 3.15 python tools/check_basedpyright_config.py
+        env: &managed-python
+          UV_MANAGED_PYTHON: "0"
+          UV_NO_MANAGED_PYTHON: "0"
+          UV_PYTHON_PREFERENCE: only-managed
+          VIRTUAL_ENV: ""
+          CONDA_PREFIX: ""
         language: system
         pass_filenames: false
         always_run: true
