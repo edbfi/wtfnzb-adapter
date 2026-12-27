@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copy as .github/workflows/ci.yml; adapt commands, directories and runners to the repo.
 # Give each repo its own weekly minute. Keep ci-ok unconditional and unfiltered.
-# For multiple PR jobs or a matrix, use the ci-ok gate from edbfi/edbfi-ci shared_ci/templates/workflows/ci-shell.yml.
+# For multiple PR jobs or a matrix, make ci-ok an always() gate that requires every PR job to succeed.
 name: CI
 on:
   pull_request:
