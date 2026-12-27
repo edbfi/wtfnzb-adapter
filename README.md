@@ -173,7 +173,7 @@ or slow searches can hit the 85-second adapter deadline and return an error.
 uv lock --check
 uv run --locked ruff format --check .
 uv run --locked ruff check .
-uv run --isolated --managed-python --no-project --python 3.15 python tools/check_basedpyright_config.py
+.venv/bin/prek run basedpyright-config-gate --all-files --hook-stage manual
 uv run --locked basedpyright
 uv run --locked pytest
 uv run --locked prek validate-config .pre-commit-config.yaml
