@@ -47,7 +47,8 @@ See [findings](docs/findings.md), [implementation decisions](docs/implementation
 
 ## Local setup
 
-The adapter uses Python 3.14. The standalone typing policy hook uses Python 3.15.
+The adapter uses Python 3.14. The workflow and typing policy hooks use Python 3.15.
+Hooks require `uv` on `PATH` and prek 0.5.0 or newer (included by `uv sync --locked`).
 
 ```sh
 uv python install -- "$(cat .python-version)"
@@ -172,7 +173,7 @@ or slow searches can hit the 85-second adapter deadline and return an error.
 uv lock --check
 uv run --locked ruff format --check .
 uv run --locked ruff check .
-uv run --no-project --python 3.15 python tools/check_basedpyright_config.py
+uv run --isolated --managed-python --no-project --python 3.15 python tools/check_basedpyright_config.py
 uv run --locked basedpyright
 uv run --locked pytest
 uv run --locked prek validate-config .pre-commit-config.yaml
