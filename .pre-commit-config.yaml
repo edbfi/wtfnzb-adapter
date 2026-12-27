@@ -70,7 +70,7 @@ repos:
         always_run: true
       - id: basedpyright-config-gate
         name: basedpyright config gate
-        entry: uv run --locked python tools/check_basedpyright_config.py
+        entry: uv run --no-project --python 3.15 python tools/check_basedpyright_config.py
         language: system
         pass_filenames: false
         always_run: true
