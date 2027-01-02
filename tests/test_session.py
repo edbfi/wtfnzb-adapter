@@ -28,6 +28,51 @@ def test_lossless_quoted_password_and_ambiguous_hash(
         _ = environment()
 
 
+@pytest.mark.parametrize("name", ["WTFNZB_USERNAME", "WTFNZB_PASSWORD"])
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (r"'a\b\"c#d' # note", r"a\b\"c#d"),
+        (r"a'b\\c", r"a'b\\c"),
+        ("'a${b}'", "a${b}"),
+        (r'"a\nb"', None),
+        (r'"a\"b"', None),
+        (r'"a\\b"', None),
+        (r"'a\\b'", None),
+        ('"a"b"', None),
+        ('"a"#b"', None),
+        ('"a" #b"', None),
+        ("'a'#b", None),
+        ('"a', None),
+    ],
+)
+def test_login_value_is_read_exactly_or_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str, text: str, expected: str | None
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv(name, raising=False)
+    env = tmp_path / ".env"
+    _ = env.write_text(f"{name}={text}\nOTHER='x'\n")
+    env.chmod(0o600)
+    if expected is None:
+        with pytest.raises(ValueError, match="could be read wrongly"):
+            _ = environment()
+    else:
+        assert environment()[name] == expected
+
+
+def test_password_expanded_by_litestar_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    env = tmp_path / ".env"
+    _ = env.write_text("WTFNZB_PASSWORD='a${b}c'\n")
+    env.chmod(0o600)
+    monkeypatch.setenv("WTFNZB_PASSWORD", "ac")
+    with pytest.raises(ValueError, match="Litestar"):
+        _ = environment()
+
+
 @pytest.mark.anyio
 async def test_login_latch_stops_before_browser(tmp_path: Path) -> None:
     _ = (tmp_path / "login-blocked").write_text("failed")

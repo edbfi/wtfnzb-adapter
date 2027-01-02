@@ -53,17 +53,34 @@ class Upstream:
             private_write, self.state_path, msgspec.json.encode(self.budget)
         )
 
+    async def block_login(self) -> None:
+        self.budget.auth_blocked = True
+        self.budget.rejected_login = self.credentials.fingerprint()
+        await self.save()
+
+    async def read_login(self) -> Credentials:
+        return await anyio.to_thread.run_sync(read_credentials, self.settings.auth_file)
+
     async def prepare(self) -> None:
         async with self.lock:
             await self._prepare_unlocked()
 
     async def _prepare_unlocked(self) -> None:
-        current = await anyio.to_thread.run_sync(read_credentials, self.settings.auth_file)
-        if current != self.credentials:
+        current = await self.read_login()
+        # The fingerprint also recognises a login replaced while the adapter was stopped.
+        # It is empty in state saved by older versions: stay blocked then.
+        if current != self.credentials or self.budget.rejected_login not in {
+            "",
+            current.fingerprint(),
+        }:
             self.credentials = current
             self.budget.auth_blocked = False
+            self.budget.rejected_login = ""
         if self.budget.auth_blocked and self.settings.auto_session:
-            env = await anyio.to_thread.run_sync(environment)
+            try:
+                env = await anyio.to_thread.run_sync(environment)
+            except ValueError as exc:
+                raise AdapterError(str(exc), 100, 503) from None
             env.update(
                 {
                     "WTFNZB_BASE_URL": self.credentials.base_url,
@@ -78,10 +95,9 @@ class Upstream:
                 _ = await refresh
                 raise
             if refreshed:
-                self.credentials = await anyio.to_thread.run_sync(
-                    read_credentials, self.settings.auth_file
-                )
+                self.credentials = await self.read_login()
                 self.budget.auth_blocked = False
+                self.budget.rejected_login = ""
                 await self.save()
         if self.budget.auth_blocked:
             raise AdapterError(
@@ -138,8 +154,7 @@ class Upstream:
                         await self.save()
                         raise AdapterError("Upstream rate limit; cooling down", 500, 429)
                     if response.status_code in {301, 302, 303, 307, 308, 401, 403}:
-                        self.budget.auth_blocked = True
-                        await self.save()
+                        await self.block_login()
                         raise AdapterError(
                             "Upstream session expired or access was denied; refresh session",
                             100,
@@ -158,8 +173,7 @@ class Upstream:
                             raise AdapterError("Upstream response exceeds the bounded read limit")
                     raw = bytes(body)
                     if b'type="password"' in raw or b"Error 1106" in raw:
-                        self.budget.auth_blocked = True
-                        await self.save()
+                        await self.block_login()
                         raise AdapterError("Upstream returned a login or blocked-IP page", 100, 503)
                     return raw
             except httpx.HTTPError, TimeoutError:
