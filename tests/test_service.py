@@ -265,7 +265,9 @@ def replace_session(settings: Settings, session: str) -> None:
 
 
 @pytest.mark.anyio
-async def test_login_replaced_while_stopped_counts_as_new(settings: Settings) -> None:
+async def test_login_replaced_while_stopped_counts_as_new(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
     cookies: list[str] = []
 
     def upstream(request: httpx.Request) -> httpx.Response:
@@ -286,6 +288,9 @@ async def test_login_replaced_while_stopped_counts_as_new(settings: Settings) ->
         replace_session(settings, "dummy-session")
     assert cookies == ["PHPSESSID=dummy-session"]
     replace_session(settings, "renewed-session")
+    # A new login must not start the browser helper either.
+    monkeypatch.setattr("wtfnzb_adapter.upstream.capture_with_budget", None)
+    settings = msgspec.structs.replace(settings, auto_session=True)
     await request_after_restart()
     assert cookies[1:] == ["PHPSESSID=renewed-session"]
 

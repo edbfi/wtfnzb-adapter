@@ -96,6 +96,21 @@ def test_env_file_loaded_by_litestar_is_checked_at_startup(
         monkeypatch.setenv(name, value)
     with pytest.raises(ValueError, match="could be read wrongly"):
         _ = settings_from_env()
+    # Without a login line, the other file's mode doesn't matter.
+    _ = (repo / ".env").write_text("OTHER=1")
+    (repo / ".env").chmod(0o644)
+    assert settings_from_env().auto_session
+
+
+def test_undecodable_env_file_is_refused_without_showing_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    _ = (tmp_path / ".env").write_bytes(b"WTFNZB_PASSWORD='a\xe6b'")
+    (tmp_path / ".env").chmod(0o600)
+    with pytest.raises(ValueError, match="UTF-8") as caught:
+        _ = environment()
+    assert "xe6" not in str(caught.value)
 
 
 @pytest.mark.anyio
