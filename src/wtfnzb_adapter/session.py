@@ -49,7 +49,7 @@ def environment() -> dict[str, str]:
             continue
         if file.stat().st_mode & 0o077:
             raise ValueError(f"{file} must have mode 0600 before using login credentials")
-        content = file.read_text(encoding="utf-8-sig")
+        content = file.read_text(encoding="utf-8").lstrip("\ufeff")
         parsed = dotenv_values(stream=StringIO(content), interpolate=False)
         for line in content.split("\n"):
             match = re.match(r"\s*(?:export\s+)?'?(WTFNZB_(?:USERNAME|PASSWORD))'?\s*=(.*)", line)
