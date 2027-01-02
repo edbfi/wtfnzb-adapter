@@ -79,7 +79,7 @@ Try a few searches before you sync it to other apps. For a TV show, use its exac
 - **Run only one copy per account.** The adapter sends one request at a time, at least 10 seconds apart, and at most 60 an hour and 500 a day. These limits are a cautious guess, not WTFNZB's own.
 - **Keep both files private.** They give access to your account and the adapter. Never expose the adapter to the internet without HTTPS.
 
-When your session expires, the adapter stops contacting WTFNZB until you [renew it](docs/setup.md#expired-session). [Setup and operation](docs/setup.md) also covers searches, limits and every setting.
+When your session expires, the adapter stops contacting WTFNZB until you [renew it](docs/setup.md#expired-session). [Setup and operation](docs/setup.md) also covers searches, limits and settings.
 
 ## License
 

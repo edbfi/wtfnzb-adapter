@@ -24,7 +24,7 @@ Set variables in the environment or in `.env` in the working directory, then res
 
 - In Prowlarr's own search, select only TV categories for a show. Otherwise the adapter uses the archive search.
 - Searches by IMDb, TVDB or other ID are refused.
-- An error means the answer was incomplete or unclear. It doesn't mean there are no releases.
+- An error means the search could not be completed. It doesn't mean there are no releases.
 - Sizes in TV and movie results are rounded by the site. Releases shown as 0 MB are left out.
 - Movie searches can take a minute, because requests are spaced out. After 85 seconds the adapter gives up.
 
@@ -45,7 +45,7 @@ Results are reused for 30 minutes, the feed for 5 and errors for 2. Failed reque
 
 ## Expired session
 
-The adapter stops contacting WTFNZB when the site refuses the session. Sign in again in your browser, then replace `session` in the auth file **while the adapter is running**. The next search uses it.
+The adapter stops contacting WTFNZB when the site refuses the session. Sign in again in your browser, then replace `session` in the auth file **while the adapter is running**. Wait two minutes, then search again.
 
 If you changed the file while the adapter was stopped, or the cookie is the same as before, it stays blocked. Stop it, change `"auth_blocked":true` to `false` in `budget.json` in the state folder, and start it again. Leave the rest of that file alone.
 
@@ -60,11 +60,11 @@ This is experimental, and sign-in after a session expires has not been tested. I
 ADAPTER_STATE_DIR=".state"
 WTFNZB_BASE_URL="https://your-wtfnzb-address"
 WTFNZB_USERNAME="your-login"
-WTFNZB_PASSWORD="your-password"
+WTFNZB_PASSWORD='your-password'
 ```
 
 > [!WARNING]
-> Check the password before you run this. WTFNZB warns that one wrong login blocks your IP address. Keep the quotes, or a `#` cuts the password short.
+> Check the password before you run this. WTFNZB warns that one wrong login blocks your IP address. Keep the single quotes. If your password contains `'` or `\`, don't use this: it could send the wrong password.
 
 Stop the adapter and run `uv run wtfnzb-session`. It reuses the browser's session, or signs in once, and writes the auth file. If the adapter was blocked, clear `auth_blocked` as described above before you start it.
 
