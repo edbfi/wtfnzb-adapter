@@ -52,10 +52,12 @@ You need [uv](https://docs.astral.sh/uv/), Linux or macOS, and a WTFNZB account.
    {
      "base_url": "https://your-wtfnzb-address",
      "api_key": "apikey in the example link on the site's /apihelp page",
-     "user_id": "i in the same link; if it isn't a number, decode it with base64 -d",
+     "user_id": "i in the same link, as a number",
      "session": "value of the PHPSESSID cookie"
    }
    ```
+
+   If `i` isn't a number, change any `%3D` in it to `=` and decode it with `printf %s 'VALUE' | base64 -d`.
 
 4. Start it:
 

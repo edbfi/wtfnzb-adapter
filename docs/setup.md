@@ -68,7 +68,10 @@ WTFNZB_PASSWORD='your-password'
 
 Stop the adapter and run `uv run wtfnzb-session`. It reuses the browser's session, or signs in once, and writes the auth file. If the adapter was blocked, clear `auth_blocked` as described above before you start it.
 
-If it fails, it creates `login-blocked` in the state folder and never signs in again by itself. Find the cause in the browser, delete that file and wait an hour.
+If it fails, look for `login-blocked` in the state folder:
+
+- **The file is there:** it won't sign in again by itself. Find the cause in the browser, delete the file and wait an hour.
+- **No file:** nothing was tried, because a request limit or waiting time applies. Try again later.
 
 `WTFNZB_AUTO_SESSION="true"` lets the running adapter do the same when a session is refused. Leave it off unless you can watch it.
 
