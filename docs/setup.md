@@ -71,7 +71,7 @@ Stop the adapter and run `uv run wtfnzb-session`. It reuses the browser's sessio
 If it fails, look for `login-blocked` in the state folder:
 
 - **The file is there:** it won't sign in again by itself. Find the cause in the browser, delete the file and wait an hour.
-- **No file:** nothing was tried, because a request limit or waiting time applies. Try again later.
+- **No file:** it didn't try to sign in. If the command printed a setup error, fix that. Otherwise a request limit or waiting time applies, so try again later.
 
 `WTFNZB_AUTO_SESSION="true"` lets the running adapter do the same when a session is refused. Leave it off unless you can watch it.
 
