@@ -1,3 +1,4 @@
+import hashlib
 from datetime import datetime
 from typing import override
 
@@ -35,6 +36,9 @@ class Credentials(msgspec.Struct, frozen=True, repr_omit_defaults=True):
     @override
     def __repr__(self) -> str:
         return "Credentials(<redacted>)"
+
+    def fingerprint(self) -> str:
+        return hashlib.sha256(msgspec.json.encode(self)).hexdigest()
 
 
 class Search(msgspec.Struct, frozen=True):

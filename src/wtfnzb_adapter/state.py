@@ -9,6 +9,7 @@ class Budget(msgspec.Struct):
     requests: list[float] = msgspec.field(default_factory=list)
     cooldown_until: float = 0
     auth_blocked: bool = False
+    rejected_login: str = ""  # Fingerprint of the login that set auth_blocked.
 
 
 def private_write(path: Path, data: bytes) -> None:

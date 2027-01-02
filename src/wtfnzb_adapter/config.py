@@ -9,6 +9,7 @@ import msgspec
 from dotenv import dotenv_values
 
 from wtfnzb_adapter.models import Credentials
+from wtfnzb_adapter.session import environment
 
 
 class Settings(msgspec.Struct, frozen=True):
@@ -74,11 +75,14 @@ def settings_from_env() -> Settings:
     key = required("ADAPTER_API_KEY")
     if len(key) < 24:
         raise ValueError("ADAPTER_API_KEY must contain at least 24 characters")
+    auto_session = values.get("WTFNZB_AUTO_SESSION") == "true"
+    if auto_session:
+        _ = environment()  # Refuse to start with a login that Litestar may have misread.
     return Settings(
         key,
         public,
         Path(required("WTFNZB_AUTH_FILE")).resolve(),
         Path(values.get("ADAPTER_STATE_DIR") or ".state").resolve(),
         ZoneInfo(required("WTFNZB_SITE_TIMEZONE")),
-        auto_session=values.get("WTFNZB_AUTO_SESSION") == "true",
+        auto_session=auto_session,
     )

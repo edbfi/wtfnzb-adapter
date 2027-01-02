@@ -6,26 +6,66 @@ import re
 import subprocess
 import tempfile
 from importlib.resources import files
+from io import StringIO
 from pathlib import Path
 
+import litestar
 from dotenv import dotenv_values
+
+LOGIN_LINE = re.compile(
+    r"^\s*(?:export\s+)?'?(WTFNZB_(?:USERNAME|PASSWORD))'?\s*=(.*)", re.MULTILINE
+)
+
+
+def check_login_value(name: str, text: str, value: str | None) -> None:
+    """Refuse a login line that .env parsing may have changed; one wrong login blocks the IP."""
+    if "#" in text and not text.lstrip().startswith(("'", '"')):
+        raise ValueError(f"Quote {name}; unquoted # is ambiguous. No login attempted")
+    escaped = text.lstrip().startswith('"') and "\\" in text
+    if (
+        value is None
+        or escaped
+        or (
+            text != value
+            and not re.fullmatch(rf"\s*(['\"]){re.escape(value)}\1(?:\s+#(?:(?!\1).)*)?\s*", text)
+        )
+    ):
+        raise ValueError(
+            f"{name} in .env could be read wrongly. No login attempted. Write it once, in single "
+            + "quotes and without a comment, or without quotes or spaces around it if it contains ' "
+            + "or \\. If it starts with a quote or is still refused, set it in the environment "
+            + "instead. Then restart"
+        )
+    # Litestar copies .env into the environment at startup and expands ${...}.
+    if os.environ.get(name, value) != value:
+        raise ValueError(
+            f"{name} differs between .env and the environment. No login attempted. Restart if you "
+            + "changed .env. If it contains ${ or is set in both, set it only in the environment"
+        )
 
 
 def environment() -> dict[str, str]:
-    path = Path(".env")
-    if path.exists():
-        if path.stat().st_mode & 0o077:
-            raise ValueError(".env must have mode 0600 before using login credentials")
-        for line in path.read_text().splitlines():
-            match = re.match(r"\s*(?:export\s+)?WTFNZB_PASSWORD\s*=\s*(.*)", line)
-            if match and "#" in match[1] and not match[1].startswith(("'", '"')):
-                raise ValueError(
-                    "Quote WTFNZB_PASSWORD; unquoted # is ambiguous. No login attempted"
-                )
-    return {
-        **{k: v for k, v in dotenv_values(path, interpolate=False).items() if v is not None},
-        **os.environ,
-    }
+    values: dict[str, str | None] = {}
+    path = Path(".env").resolve()
+    # Litestar's CLI searches upwards from its own folder, not from the working directory.
+    loaded = (parent / ".env" for parent in Path(litestar.__file__).parents)
+    for file in {path, next((p for p in loaded if p.is_file()), path).resolve()}:
+        if not file.exists():
+            continue
+        try:
+            content = file.read_text(encoding="utf-8").lstrip("\ufeff")
+        except UnicodeDecodeError:  # Its message would show part of the file.
+            raise ValueError(f"{file} must be saved as UTF-8. No login attempted") from None
+        if file.stat().st_mode & 0o077 and (file == path or LOGIN_LINE.search(content)):
+            raise ValueError(f"{file} must have mode 0600 before using login credentials")
+        parsed = dotenv_values(stream=StringIO(content), interpolate=False)
+        for line in content.split("\n"):
+            match = LOGIN_LINE.match(line)
+            if match:
+                check_login_value(match[1], match[2], parsed.get(match[1]))
+        if file == path:
+            values = parsed
+    return {**{k: v for k, v in values.items() if v is not None}, **os.environ}
 
 
 def capture(env: dict[str, str]) -> bool:

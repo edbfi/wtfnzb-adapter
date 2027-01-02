@@ -13,6 +13,7 @@ from wtfnzb_adapter import parsing
 from wtfnzb_adapter.models import AdapterError, Release, Search, Snapshot
 
 if TYPE_CHECKING:
+    from wtfnzb_adapter.models import Credentials
     from wtfnzb_adapter.upstream import Upstream
 
 
@@ -28,7 +29,7 @@ class Service:
         self.upstream: Upstream = upstream
         self.cache: OrderedDict[Search, tuple[float, Snapshot]] = OrderedDict()
         self.metadata: OrderedDict[str, tuple[float, Release]] = OrderedDict()
-        self.failures: OrderedDict[Search, tuple[float, str, int, int]] = OrderedDict()
+        self.failures: OrderedDict[Search, tuple[float, str, int, int, Credentials]] = OrderedDict()
         self.lock: asyncio.Lock = asyncio.Lock()
         self.csrf: str = ""
         self.csrf_session: str = ""
@@ -46,7 +47,11 @@ class Service:
         try:
             async with asyncio.timeout(85), self.lock:
                 failed = self.failures.get(search)
-                if failed and failed[0] > time.monotonic():
+                if (
+                    failed
+                    and failed[0] > time.monotonic()
+                    and failed[4] == await self.upstream.read_login()
+                ):
                     raise AdapterError(failed[1], failed[2], failed[3])
                 cached = self.cache.get(search)
                 if cached and cached[0] > time.monotonic():
@@ -55,7 +60,13 @@ class Service:
                 try:
                     snapshot = await self.collect(search)
                 except AdapterError as exc:
-                    self.failures[search] = (time.monotonic() + 120, str(exc), exc.code, exc.status)
+                    self.failures[search] = (
+                        time.monotonic() + 120,
+                        str(exc),
+                        exc.code,
+                        exc.status,
+                        self.upstream.credentials,
+                    )
                     while len(self.failures) > 64:
                         _ = self.failures.popitem(last=False)
                     raise

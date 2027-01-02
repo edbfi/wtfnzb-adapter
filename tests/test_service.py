@@ -255,3 +255,126 @@ async def test_session_refresh_precedes_csrf_selection(
         assert result.releases and calls == ["refresh", "bootstrap"]
     finally:
         await service.upstream.close()
+
+
+def replace_session(settings: Settings, session: str) -> None:
+    private_write(
+        settings.auth_file,
+        msgspec.json.encode(Credentials("https://upstream.example", "dummy-api", "123", session)),
+    )
+
+
+@pytest.mark.anyio
+async def test_login_replaced_while_stopped_counts_as_new(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cookies: list[str] = []
+
+    def upstream(request: httpx.Request) -> httpx.Response:
+        cookies.append(request.headers["cookie"])
+        return httpx.Response(200 if "renewed" in cookies[-1] else 403)
+
+    async def request_after_restart() -> None:
+        service = make_service(settings, upstream)
+        try:
+            _ = await service.upstream.request("/details/test")
+        finally:
+            await service.upstream.close()
+
+    for _ in range(2):
+        with pytest.raises(AdapterError, match=r"session|authentication"):
+            await request_after_restart()
+        # Saving the same login again doesn't make it new.
+        replace_session(settings, "dummy-session")
+    assert cookies == ["PHPSESSID=dummy-session"]
+    replace_session(settings, "renewed-session")
+    # A new login must not start the browser helper either.
+    monkeypatch.setattr("wtfnzb_adapter.upstream.capture_with_budget", None)
+    settings = msgspec.structs.replace(settings, auto_session=True)
+    await request_after_restart()
+    assert cookies[1:] == ["PHPSESSID=renewed-session"]
+
+
+@pytest.mark.anyio
+async def test_rejected_login_put_back_before_another_is_used_stays_blocked(
+    settings: Settings,
+) -> None:
+    service = make_service(settings, lambda _: httpx.Response(403))
+    with pytest.raises(AdapterError, match="session"):
+        _ = await service.upstream.request("/details/test")
+    await service.upstream.close()
+    replace_session(settings, "other-session")
+    service = make_service(settings, lambda _: httpx.Response(200))
+    service.upstream.budget.cooldown_until = time.time() + 60
+    try:
+        with pytest.raises(AdapterError, match="cooldown"):
+            _ = await service.upstream.request("/details/test")
+        service.upstream.budget.cooldown_until = 0
+        replace_session(settings, "dummy-session")
+        with pytest.raises(AdapterError, match="authentication"):
+            _ = await service.upstream.request("/details/test")
+    finally:
+        await service.upstream.close()
+
+
+@pytest.mark.anyio
+async def test_block_without_known_login_survives_restart(settings: Settings) -> None:
+    settings.state_dir.mkdir()
+    private_write(settings.state_dir / "budget.json", b'{"auth_blocked":true}')
+    service = make_service(settings, lambda _: httpx.Response(200))
+    try:
+        with pytest.raises(AdapterError, match="authentication"):
+            _ = await service.upstream.request("/details/test")
+    finally:
+        await service.upstream.close()
+
+
+@pytest.mark.anyio
+async def test_failed_search_is_forgotten_when_session_is_renewed(
+    settings: Settings, evidence: Path
+) -> None:
+    cookies: list[str] = []
+
+    def upstream(request: httpx.Request) -> httpx.Response:
+        cookies.append(request.headers["cookie"])
+        if "renewed" not in cookies[-1]:
+            return httpx.Response(403)
+        if request.url.path == "/series":
+            return httpx.Response(200, text='<a href="/series/123">Some Show</a>')
+        rows = (evidence / "series-release-rows.html").read_bytes()
+        return httpx.Response(200, content=rows + b"</html>")
+
+    service = make_service(settings, upstream)
+    search = Search(mode="tvsearch", query="Some Show")
+    try:
+        for _ in range(2):
+            with pytest.raises(AdapterError, match="session expired"):
+                _ = await service.search(search)
+        assert len(cookies) == 1
+        replace_session(settings, "renewed-session")
+        _ = await service.search(search)
+        assert len(cookies) == 3
+    finally:
+        await service.upstream.close()
+
+
+@pytest.mark.anyio
+async def test_unreadable_password_is_reported_without_a_request(
+    settings: Settings, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("WTFNZB_PASSWORD", raising=False)
+    _ = (tmp_path / ".env").write_text('WTFNZB_PASSWORD="a"#b"\n')
+    (tmp_path / ".env").chmod(0o600)
+
+    def unexpected(_request: httpx.Request) -> httpx.Response:
+        raise AssertionError("no request expected")
+
+    service = make_service(msgspec.structs.replace(settings, auto_session=True), unexpected)
+    service.upstream.budget.auth_blocked = True
+    try:
+        with pytest.raises(AdapterError, match="could be read wrongly"):
+            _ = await service.search(Search(query="Some Show"))
+        assert service.upstream.budget.requests == []
+    finally:
+        await service.upstream.close()
