@@ -8,42 +8,49 @@ import tempfile
 from importlib.resources import files
 from pathlib import Path
 
+import litestar
 from dotenv import dotenv_values
 
 
 def check_login_value(name: str, text: str, value: str | None) -> None:
     """Refuse a login line that .env parsing may have changed; one wrong login blocks the IP."""
-    if "#" in text and not text.startswith(("'", '"')):
+    if "#" in text and not text.lstrip().startswith(("'", '"')):
         raise ValueError(f"Quote {name}; unquoted # is ambiguous. No login attempted")
     if value is None or (
         text != value
-        and not re.fullmatch(rf"(['\"]){re.escape(value)}\1(?:\s+#(?:(?!\1).)*)?", text)
+        and not re.fullmatch(rf"\s*(['\"]){re.escape(value)}\1(?:\s+#(?:(?!\1).)*)?\s*", text)
     ):
         raise ValueError(
-            f"{name} in .env could be read wrongly. No login attempted. Set it once, in single "
-            + "quotes, or without quotes if it contains ' or \\"
+            f"{name} in .env could be read wrongly. No login attempted. Write it once, in single "
+            + "quotes, or without quotes or spaces around it if it contains ' or \\. If it starts "
+            + "with a quote, set it in the environment instead. Then restart"
         )
-    # Litestar's CLI loads .env too, but expands ${...}, and its value would win below.
-    if "${" in value and os.environ.get(name, value) != value:
+    # Litestar copies .env into the environment at startup and expands ${...}.
+    if os.environ.get(name, value) != value:
         raise ValueError(
-            f"{name} contains ${{, which Litestar changes when it loads .env. No login attempted. "
-            + "Remove it from .env and set it in the environment"
+            f"{name} differs between .env and the environment. No login attempted. Restart if you "
+            + "changed .env. If it contains ${ or is set in both, set it only in the environment"
         )
 
 
 def environment() -> dict[str, str]:
     path = Path(".env")
-    if path.exists() and path.stat().st_mode & 0o077:
-        raise ValueError(".env must have mode 0600 before using login credentials")
-    values = {k: v for k, v in dotenv_values(path, interpolate=False).items() if v is not None}
-    if path.exists():
-        for line in path.read_text(encoding="utf-8-sig").splitlines():
-            match = re.match(
-                r"\s*(?:export\s+)?'?(WTFNZB_(?:USERNAME|PASSWORD))'?\s*=\s*(.*)", line
-            )
+    # Litestar's CLI searches upwards from its own folder, not from the working directory.
+    loaded = (parent / ".env" for parent in Path(litestar.__file__).parents)
+    for file in {path.resolve(), next((p for p in loaded if p.is_file()), path).resolve()}:
+        if not file.exists():
+            continue
+        if file.stat().st_mode & 0o077:
+            raise ValueError(".env must have mode 0600 before using login credentials")
+        values = dotenv_values(file, interpolate=False)
+        for line in file.read_text(encoding="utf-8-sig").split("\n"):
+            match = re.match(r"\s*(?:export\s+)?'?(WTFNZB_(?:USERNAME|PASSWORD))'?\s*=(.*)", line)
             if match:
-                check_login_value(match[1], match[2].strip(), values.get(match[1]))
-    return {**values, **os.environ}
+                check_login_value(match[1], match[2], values.get(match[1]))
+    return {
+        **{k: v for k, v in dotenv_values(path, interpolate=False).items() if v is not None},
+        **os.environ,
+    }
 
 
 def capture(env: dict[str, str]) -> bool:

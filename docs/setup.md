@@ -1,6 +1,6 @@
 # Setup and operation
 
-Set variables in the environment or in `.env` in the working directory, then restart the adapter. The environment wins.
+Set variables in the environment or in `.env` in the working directory, then restart the adapter. The environment wins, but the [automatic session](#automatic-session) refuses a username or password that differs between the two.
 
 ## Settings
 
@@ -45,9 +45,9 @@ Results are reused for 30 minutes, the feed for 5, and errors for 2 or until you
 
 ## Expired session
 
-The adapter stops contacting WTFNZB when the site refuses the session. Sign in again in your browser, then replace `session` in the auth file and search again. The adapter can be running or stopped.
+The adapter stops contacting WTFNZB when the site refuses the session. Sign in again in your browser, then replace `session` in the auth file and search again. The adapter can be running or stopped. A block saved by an older version stays until you replace the login while the adapter runs, or clear the block as below.
 
-If the cookie is the same as before, the adapter stays blocked. To try that cookie again, stop the adapter, change `"auth_blocked":true` to `false` in `budget.json` in the state folder, and start it again. Leave the rest of that file alone.
+If nothing in the file changed, the adapter stays blocked. To try the same login again, stop the adapter, change `"auth_blocked":true` to `false` in `budget.json` in the state folder, and start it again. Leave the rest of that file alone.
 
 > [!WARNING]
 > If the site shows a ban or a challenge, resolve that in your browser first. Don't keep clearing the block.
@@ -59,20 +59,22 @@ This is experimental, and sign-in after a session expires has not been tested. I
 ```dotenv
 ADAPTER_STATE_DIR=".state"
 WTFNZB_BASE_URL="https://your-wtfnzb-address"
-WTFNZB_USERNAME="your-login"
+WTFNZB_USERNAME='your-login'
 WTFNZB_PASSWORD='your-password'
 ```
 
 > [!WARNING]
-> Check the password before you run this. WTFNZB warns that one wrong login blocks your IP address. If the adapter could read the username or password in `.env` wrongly, it refuses to sign in and says why.
+> Check the password before you run this. WTFNZB warns that one wrong login blocks your IP address. If the adapter could read the username or password in `.env` wrongly, it refuses and says why. A line that worked before may now be refused.
 
 Write the username and password like this:
 
 - Put them in single quotes.
 - If one contains `'` or `\`, leave out the quotes.
-- If that is refused too, remove the line from `.env` and set the variable in the environment.
+- If it then starts with a quote, has a space at either end, or is refused, remove the line from `.env` and set the variable in the environment.
 
-Stop the adapter and run `uv run wtfnzb-session`. It reuses the browser's session, or signs in once, and writes the auth file.
+Restart the adapter after each change.
+
+Stop the adapter and run `uv run wtfnzb-session`. It reuses the browser's session, or signs in once, and writes the auth file. If the adapter is still blocked after that, the session was the same as before: see [Expired session](#expired-session).
 
 If it fails, look for `login-blocked` in the state folder:
 

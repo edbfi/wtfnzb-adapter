@@ -291,6 +291,22 @@ async def test_login_replaced_while_stopped_counts_as_new(settings: Settings) ->
 
 
 @pytest.mark.anyio
+async def test_rejected_login_put_back_before_a_request_stays_blocked(settings: Settings) -> None:
+    service = make_service(settings, lambda _: httpx.Response(403))
+    with pytest.raises(AdapterError, match="session"):
+        _ = await service.upstream.request("/details/test")
+    await service.upstream.close()
+    replace_session(settings, "other-session")
+    service = make_service(settings, lambda _: httpx.Response(200))
+    replace_session(settings, "dummy-session")
+    try:
+        with pytest.raises(AdapterError, match="authentication"):
+            _ = await service.upstream.request("/details/test")
+    finally:
+        await service.upstream.close()
+
+
+@pytest.mark.anyio
 async def test_block_without_known_login_survives_restart(settings: Settings) -> None:
     settings.state_dir.mkdir()
     private_write(settings.state_dir / "budget.json", b'{"auth_blocked":true}')
@@ -336,6 +352,7 @@ async def test_unreadable_password_is_reported_without_a_request(
     settings: Settings, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("WTFNZB_PASSWORD", raising=False)
     _ = (tmp_path / ".env").write_text('WTFNZB_PASSWORD="a"#b"\n')
     (tmp_path / ".env").chmod(0o600)
 

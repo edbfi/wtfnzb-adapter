@@ -68,14 +68,11 @@ class Upstream:
     async def _prepare_unlocked(self) -> None:
         current = await self.read_login()
         # The fingerprint also recognises a login replaced while the adapter was stopped.
-        # It is empty in state saved by older versions: stay blocked then.
-        if current != self.credentials or self.budget.rejected_login not in {
-            "",
-            current.fingerprint(),
-        }:
-            self.credentials = current
+        # It is empty in state saved by older versions: only a change while running counts then.
+        rejected = self.budget.rejected_login
+        if rejected != current.fingerprint() and (rejected or current != self.credentials):
             self.budget.auth_blocked = False
-            self.budget.rejected_login = ""
+        self.credentials = current
         if self.budget.auth_blocked and self.settings.auto_session:
             try:
                 env = await anyio.to_thread.run_sync(environment)
@@ -97,7 +94,6 @@ class Upstream:
             if refreshed:
                 self.credentials = await self.read_login()
                 self.budget.auth_blocked = False
-                self.budget.rejected_login = ""
                 await self.save()
         if self.budget.auth_blocked:
             raise AdapterError(
