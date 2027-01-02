@@ -74,7 +74,7 @@ Write the username and password like this:
 
 Restart the adapter after each change.
 
-Stop the adapter and run `uv run wtfnzb-session`. It reuses the browser's session, or signs in once, and writes the auth file. If the adapter is still blocked after that, the session was the same as before: see [Expired session](#expired-session).
+Stop the adapter and run `uv run wtfnzb-session`. It reuses the browser's session, or signs in once, and writes the auth file. If the adapter is still blocked after that, the session is probably the same as before: see [Expired session](#expired-session).
 
 If it fails, look for `login-blocked` in the state folder:
 

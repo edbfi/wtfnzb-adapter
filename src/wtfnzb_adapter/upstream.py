@@ -70,10 +70,11 @@ class Upstream:
         # The fingerprint also recognises a login replaced while the adapter was stopped.
         # It is empty in state saved by older versions: only a change while running counts then.
         rejected = self.budget.rejected_login
-        if rejected != current.fingerprint() and (rejected or current != self.credentials):
+        if not rejected and current != self.credentials:
             self.budget.auth_blocked = False
         self.credentials = current
-        if self.budget.auth_blocked and self.settings.auto_session:
+        blocked = self.budget.auth_blocked and rejected in {"", current.fingerprint()}
+        if blocked and self.settings.auto_session:
             try:
                 env = await anyio.to_thread.run_sync(environment)
             except ValueError as exc:
@@ -93,9 +94,9 @@ class Upstream:
                 raise
             if refreshed:
                 self.credentials = await self.read_login()
-                self.budget.auth_blocked = False
+                self.budget.auth_blocked = blocked = False
                 await self.save()
-        if self.budget.auth_blocked:
+        if blocked:
             raise AdapterError(
                 "Upstream authentication blocked; refresh the protected session file", 100, 503
             )
@@ -125,6 +126,7 @@ class Upstream:
                 await asyncio.sleep(
                     max(0, self.settings.spacing - (now - self.budget.requests[-1]))
                 )
+            self.budget.auth_blocked = False  # Only now is a new login really used.
             self.budget.requests.append(time.time())
             await self.save()
             headers = {"Cookie": f"PHPSESSID={self.credentials.session}"} if session else {}

@@ -291,15 +291,21 @@ async def test_login_replaced_while_stopped_counts_as_new(settings: Settings) ->
 
 
 @pytest.mark.anyio
-async def test_rejected_login_put_back_before_a_request_stays_blocked(settings: Settings) -> None:
+async def test_rejected_login_put_back_before_another_is_used_stays_blocked(
+    settings: Settings,
+) -> None:
     service = make_service(settings, lambda _: httpx.Response(403))
     with pytest.raises(AdapterError, match="session"):
         _ = await service.upstream.request("/details/test")
     await service.upstream.close()
     replace_session(settings, "other-session")
     service = make_service(settings, lambda _: httpx.Response(200))
-    replace_session(settings, "dummy-session")
+    service.upstream.budget.cooldown_until = time.time() + 60
     try:
+        with pytest.raises(AdapterError, match="cooldown"):
+            _ = await service.upstream.request("/details/test")
+        service.upstream.budget.cooldown_until = 0
+        replace_session(settings, "dummy-session")
         with pytest.raises(AdapterError, match="authentication"):
             _ = await service.upstream.request("/details/test")
     finally:

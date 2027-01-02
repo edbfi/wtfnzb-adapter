@@ -6,6 +6,7 @@ import re
 import subprocess
 import tempfile
 from importlib.resources import files
+from io import StringIO
 from pathlib import Path
 
 import litestar
@@ -16,14 +17,19 @@ def check_login_value(name: str, text: str, value: str | None) -> None:
     """Refuse a login line that .env parsing may have changed; one wrong login blocks the IP."""
     if "#" in text and not text.lstrip().startswith(("'", '"')):
         raise ValueError(f"Quote {name}; unquoted # is ambiguous. No login attempted")
-    if value is None or (
-        text != value
-        and not re.fullmatch(rf"\s*(['\"]){re.escape(value)}\1(?:\s+#(?:(?!\1).)*)?\s*", text)
+    escaped = text.lstrip().startswith('"') and "\\" in text
+    if (
+        value is None
+        or escaped
+        or (
+            text != value
+            and not re.fullmatch(rf"\s*(['\"]){re.escape(value)}\1(?:\s+#(?:(?!\1).)*)?\s*", text)
+        )
     ):
         raise ValueError(
             f"{name} in .env could be read wrongly. No login attempted. Write it once, in single "
             + "quotes, or without quotes or spaces around it if it contains ' or \\. If it starts "
-            + "with a quote, set it in the environment instead. Then restart"
+            + "with a quote or is still refused, set it in the environment instead. Then restart"
         )
     # Litestar copies .env into the environment at startup and expands ${...}.
     if os.environ.get(name, value) != value:
@@ -34,23 +40,24 @@ def check_login_value(name: str, text: str, value: str | None) -> None:
 
 
 def environment() -> dict[str, str]:
-    path = Path(".env")
+    values: dict[str, str | None] = {}
+    path = Path(".env").resolve()
     # Litestar's CLI searches upwards from its own folder, not from the working directory.
     loaded = (parent / ".env" for parent in Path(litestar.__file__).parents)
-    for file in {path.resolve(), next((p for p in loaded if p.is_file()), path).resolve()}:
+    for file in {path, next((p for p in loaded if p.is_file()), path).resolve()}:
         if not file.exists():
             continue
         if file.stat().st_mode & 0o077:
-            raise ValueError(".env must have mode 0600 before using login credentials")
-        values = dotenv_values(file, interpolate=False)
-        for line in file.read_text(encoding="utf-8-sig").split("\n"):
+            raise ValueError(f"{file} must have mode 0600 before using login credentials")
+        content = file.read_text(encoding="utf-8-sig")
+        parsed = dotenv_values(stream=StringIO(content), interpolate=False)
+        for line in content.split("\n"):
             match = re.match(r"\s*(?:export\s+)?'?(WTFNZB_(?:USERNAME|PASSWORD))'?\s*=(.*)", line)
             if match:
-                check_login_value(match[1], match[2], values.get(match[1]))
-    return {
-        **{k: v for k, v in dotenv_values(path, interpolate=False).items() if v is not None},
-        **os.environ,
-    }
+                check_login_value(match[1], match[2], parsed.get(match[1]))
+        if file == path:
+            values = parsed
+    return {**{k: v for k, v in values.items() if v is not None}, **os.environ}
 
 
 def capture(env: dict[str, str]) -> bool:

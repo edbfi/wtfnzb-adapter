@@ -39,6 +39,7 @@ def test_lossless_quoted_password_and_ambiguous_hash(
         (r'"a\nb"', None),
         (r'"a\"b"', None),
         (r'"a\\b"', None),
+        (r'"a\$b"', None),
         (r"'a\\b'", None),
         ('"a" #b"', None),
         ("'a'#b", None),
